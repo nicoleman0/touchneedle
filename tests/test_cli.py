@@ -114,6 +114,20 @@ class TestCheckCommand(unittest.TestCase):
         self.assertEqual(data["style"], "author-date")
         self.assertTrue(all("status" in r for r in data["references"]))
 
+    def test_legacy_arxiv_id_reaches_the_offline_json_report(self):
+        doc = os.path.join(FIXTURES, "sample-legacy-arxiv.md")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "results.json")
+            proc = run("check", doc, "--offline", "--json", output,
+                       "--cache", os.path.join(tmp, "cache"))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            with open(output, encoding="utf-8") as fh:
+                result = json.load(fh)
+        entry = result["references"][0]
+        self.assertEqual((entry["kind"], entry["arxiv"]), ("arxiv", "gr-qc/9310022"))
+        self.assertEqual(entry["status"], "UNVERIFIABLE")
+        self.assertEqual(result["citations"][0]["key"], "example|1993")
+
     def test_the_report_names_the_citation_style(self):
         self.assertIn("Style: author-date (detected)", self.report)
 

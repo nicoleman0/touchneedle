@@ -283,7 +283,10 @@ QUOTED = re.compile(
     r"(?:^|[\s(])[\u2018'\"\u201c](.{8,300}?)[.,;:]?[\u2019'\"\u201d](?=[\s,.;:]|$)")
 URL_RE = re.compile(r"<?(https?://[^\s>)\]]+)>?")
 DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s,;>\)\]]+)")
-ARXIV_RE = re.compile(r"arXiv[:\s]\s*(\d{4}\.\d{4,5})(v\d+)?", re.I)
+# Before April 2007 the identifier included an archive and optional subject class.
+ARXIV_RE = re.compile(
+    r"\barXiv[:\s]\s*(\d{4}\.\d{4,5}|[a-z]+(?:-[a-z]+)*(?:\.[a-z]{2})?/\d{7})"
+    r"(?:v\d+)?\b", re.I)
 # arXiv's own DOI, which is the form doi.org recommends for citing a preprint
 # and the form an AI-drafted bibliography reaches for. It is registered with
 # DataCite, so asking Crossref about it returns nothing and the entry would be

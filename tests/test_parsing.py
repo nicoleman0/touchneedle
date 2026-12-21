@@ -304,6 +304,29 @@ class TestParseEntry(unittest.TestCase):
                 self.assertEqual(ref.kind, kind)
                 self.assertEqual(getattr(ref, attr), value)
 
+    def test_legacy_arxiv_identifiers_are_parsed(self):
+        cases = [
+            ("gr-qc/9310022", "gr-qc/9310022"),
+            ("cs/0102010v2", "cs/0102010"),
+            ("math.GT/0309136", "math.GT/0309136"),
+        ]
+        for citation, expected in cases:
+            with self.subTest(citation=citation):
+                ref = cc.parse_entry(f"Example, R. (2003) 'A sample paper', arXiv:{citation}.")
+                self.assertEqual((ref.kind, ref.arxiv), ("arxiv", expected))
+
+    def test_legacy_arxiv_identifier_does_not_consume_an_adjacent_doi(self):
+        ref = cc.parse_entry(
+            "Example, R. (2003) 'A sample paper', arXiv:math.GT/0309136, "
+            "doi:10.1000/cs/0102010.")
+        self.assertEqual((ref.kind, ref.arxiv), ("arxiv", "math.GT/0309136"))
+        self.assertEqual(ref.doi, "10.1000/cs/0102010")
+
+    def test_doi_suffix_that_looks_like_a_legacy_arxiv_id_stays_a_doi(self):
+        ref = cc.parse_entry("Example, R. (2003) 'A sample paper', doi:10.1000/math.GT/0309136.")
+        self.assertEqual((ref.kind, ref.arxiv), ("doi", ""))
+        self.assertEqual(ref.doi, "10.1000/math.GT/0309136")
+
     def test_draft_revision_is_split_off_the_draft_name(self):
         ref = cc.parse_entry(
             "IETF (2025) 'The OAuth 2.1 Authorization Framework', "

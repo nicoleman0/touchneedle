@@ -407,6 +407,21 @@ class TestFetcherCache(unittest.TestCase):
         self.assertTrue(rec["ok"])
         self.assertEqual(rec["body"], "cached body")
 
+    def test_legacy_arxiv_reference_uses_the_cached_atom_record(self):
+        url = "http://export.arxiv.org/api/query?id_list=gr-qc/9310022&max_results=1"
+        self.plant(url, accept="application/atom+xml", body=(
+            '<feed xmlns="http://www.w3.org/2005/Atom"><entry>'
+            '<title>An example observing log</title><author><name>R. Example</name></author>'
+            '<published>1993-10-01T00:00:00Z</published></entry></feed>'
+        ))
+        ref = cc.parse_entry("Example, R. (1993) 'An example observing log', arXiv:gr-qc/9310022.")
+        with mock.patch.object(cc.urllib.request, "urlopen",
+                               side_effect=AssertionError("unexpected network request")) as opener:
+            cc.verify(ref, cc.Fetcher(self.dir))
+        opener.assert_not_called()
+        self.assertEqual(ref.status, "VERIFIED")
+        self.assertTrue(any("arXiv:gr-qc/9310022" in item for item in ref.evidence))
+
     def test_the_cache_key_includes_the_accept_header(self):
         self.plant("https://example.com/x", accept="application/json", body="json body")
         f = cc.Fetcher(self.dir, offline=True)
