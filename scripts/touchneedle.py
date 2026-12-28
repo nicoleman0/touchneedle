@@ -12,7 +12,7 @@ cross-checks in-text citations against the list in both directions.
 Standard library only. Python 3.11+.
 
   touchneedle.py check  DOC [--out report.md] [--json data.json]
-  touchneedle.py claims DOC [--out claims.md]
+  touchneedle.py claims DOC [--out claims.md] [--json claims.json]
 
 Exit status is 2 when the run found problems worth a human look, 0 when clean.
 """
@@ -1599,12 +1599,18 @@ def ambiguous_suffixes(refs: list[Reference], cites: list[Citation]) -> list[str
     return out
 
 
-def build_claims(refs: list[Reference], cites: list[Citation], doc: str) -> str:
+@dataclasses.dataclass
+class ClaimRow:
+    label: str
+    form: str
+    source_title: str | None
+    locator: str | None
+    context: str
+    verdict: str = ""
+
+
+def claim_rows(refs: list[Reference], cites: list[Citation]) -> list[ClaimRow]:
     by_key = {r.key: r for r in refs}
-    L = [f"# Claim-support worklist \u2014 {os.path.basename(doc)}", "",
-          "One row per in-text citation. For each, read the source and decide whether it "
-          "supports the sentence: **SUPPORTED / PARTIAL / UNSUPPORTED / INACCESSIBLE**. "
-          "Do not guess \u2014 if the source cannot be read, say INACCESSIBLE.", ""]
     # Numeric documents cite constantly -- a review article can carry sixty
     # markers over twenty sources -- so collapse to one row per unique
     # source-and-sentence pair and keep the worklist finishable.
@@ -1618,19 +1624,43 @@ def build_claims(refs: list[Reference], cites: list[Citation], doc: str) -> str:
             seen.add(marker)
         rows.append(c)
     ordered = sorted(rows, key=lambda c: (c.key or "zzz", c.year))
-    for n, c in enumerate(ordered, 1):
+    result = []
+    for c in ordered:
         r = by_key.get(c.key)
-        L += [f"## {n}. {cite_label(c)} \u2014 {c.form}", ""]
+        title = locator = None
         if r:
-            src = r.url or (f"arXiv:{r.arxiv}" if r.arxiv else "") or (
-                f"doi:{r.doi}" if r.doi else "") or (f"RFC {r.rfc}" if r.rfc else "")
-            L += [f"- **Source**: {r.title or r.raw[:100]}",
-                  f"- **Locate at**: {src or '_no locator in the reference entry_'}"]
+            title = r.title or r.raw[:100]
+            locator = (r.url or (f"arXiv:{r.arxiv}" if r.arxiv else "")
+                       or (f"doi:{r.doi}" if r.doi else "") or (f"RFC {r.rfc}" if r.rfc else "")
+                       or None)
+        result.append(ClaimRow(cite_label(c), c.form, title, locator, c.context))
+    return result
+
+
+def render_claims(rows: list[ClaimRow], doc: str) -> str:
+    L = [f"# Claim-support worklist \u2014 {os.path.basename(doc)}", "",
+          "One row per in-text citation. For each, read the source and decide whether it "
+          "supports the sentence: **SUPPORTED / PARTIAL / UNSUPPORTED / INACCESSIBLE**. "
+          "Do not guess \u2014 if the source cannot be read, say INACCESSIBLE.", ""]
+    for n, row in enumerate(rows, 1):
+        L += [f"## {n}. {row.label} \u2014 {row.form}", ""]
+        if row.source_title is not None:
+            L += [f"- **Source**: {row.source_title}",
+                  f"- **Locate at**: {row.locator or '_no locator in the reference entry_'}"]
         else:
             L.append("- **Source**: _no matching reference-list entry_")
-        L += ["- **Claim in the text**:", f"  > \u2026{c.context}\u2026", "",
-              "- **Verdict**: ", ""]
+        L += ["- **Claim in the text**:", f"  > \u2026{row.context}\u2026", "",
+              f"- **Verdict**: {row.verdict}", ""]
     return "\n".join(L)
+
+
+def build_claims(refs: list[Reference], cites: list[Citation], doc: str) -> str:
+    return render_claims(claim_rows(refs, cites), doc)
+
+
+def write_json(path: str, value: object) -> None:
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(value, fh, indent=2, ensure_ascii=False)
 
 
 # --------------------------------------------------------------------------
@@ -1694,12 +1724,12 @@ def main() -> int:
         p = sub.add_parser(name)
         p.add_argument("doc", help="Markdown or .docx document")
         p.add_argument("--out", help="write the report here instead of stdout")
+        p.add_argument("--json", dest="json_out", help="also write machine-readable results")
         p.add_argument("--style", default="auto", choices=["auto", *STYLES],
                        help="citation style of the document; the default, auto, "
                             "infers it from the reference list and the in-text "
                             "markers")
     chk = sub.choices["check"]
-    chk.add_argument("--json", dest="json_out", help="also write machine-readable results")
     chk.add_argument("--offline", action="store_true",
                      help="parse and cross-check only; make no network calls")
     chk.add_argument("--mailto", default=os.environ.get("CITATION_CHECK_MAILTO"),
@@ -1712,7 +1742,10 @@ def main() -> int:
     refs, cites, style = collect(args.doc, args.style)
 
     if args.cmd == "claims":
-        out = build_claims(refs, cites, args.doc)
+        rows = claim_rows(refs, cites)
+        out = render_claims(rows, args.doc)
+        if args.json_out:
+            write_json(args.json_out, [dataclasses.asdict(row) for row in rows])
     else:
         f = Fetcher(args.cache, timeout=args.timeout, offline=args.offline,
                     mailto=args.mailto)
@@ -1730,11 +1763,9 @@ def main() -> int:
         out = build_report(refs, cites, args.doc, args.offline, style,
                            args.style != "auto", polite=bool(args.mailto))
         if args.json_out:
-            with open(args.json_out, "w", encoding="utf-8") as fh:
-                json.dump({"style": style,
-                           "references": [dataclasses.asdict(r) for r in refs],
-                           "citations": [dataclasses.asdict(c) for c in cites]},
-                          fh, indent=2, ensure_ascii=False)
+            write_json(args.json_out, {"style": style,
+                                       "references": [dataclasses.asdict(r) for r in refs],
+                                       "citations": [dataclasses.asdict(c) for c in cites]})
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:

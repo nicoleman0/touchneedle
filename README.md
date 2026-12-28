@@ -119,6 +119,13 @@ model involved anywhere in it.
 citation, the sentence that cites it, and a locator for the source. Ruling on
 those rows means reading the sources, which is a judgement rather than a lookup.
 
+With `claims --json claims.json`, the file is a UTF-8 array in Markdown worklist
+order. Each object has `label`, `form`, `source_title`, `locator`, `context` (the
+citing sentence), and `verdict` (initially `""`). A missing source or locator is
+`null`, and no in-text citations produce `[]`. Numeric and note citations
+repeated in the same sentence collapse to one row per source, just as in
+Markdown.
+
 So there are two ways to work that list. Do it yourself, from a terminal. Or run
 the tool inside a coding agent, which calls the same script for the scripted
 pass and then reads each source to fill in the second. The agent path is not a
@@ -130,7 +137,7 @@ different tool and not a wrapper — it is `scripts/touchneedle.py` either way.
 pip install touchneedle
 
 touchneedle check thesis.docx --out report.md --json data.json
-touchneedle claims thesis.docx --out claims.md
+touchneedle claims thesis.docx --out claims.md --json claims.json
 ```
 
 From a clone, without installing, that is `python3 scripts/touchneedle.py …` —
@@ -162,13 +169,13 @@ Both subcommands take the document, and:
 | Option | Effect |
 |---|---|
 | `--out FILE` | Write the report here instead of stdout |
+| `--json FILE` | Also write machine-readable results: the verification report for `check`, or the worklist rows for `claims` |
 | `--style STYLE` | `auto` (default), `author-date`, `numeric`, `mla` or `notes`. Force one when detection guesses wrong |
 
-`check` takes five more, all of them about reaching the network:
+`check` takes four more, all of them about reaching the network:
 
 | Option | Effect |
 |---|---|
-| `--json FILE` | Also write the results machine-readably, for a CI step or a dashboard |
 | `--offline` | Parse and cross-check only, contacting nothing. Useful for smoke-testing the parse |
 | `--cache DIR` | HTTP cache, 7-day TTL, so re-runs are nearly free |
 | `--timeout N` | Per-request timeout, 25 seconds by default |

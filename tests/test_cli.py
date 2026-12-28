@@ -134,6 +134,55 @@ class TestStyleOverride(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
 
 
+class TestClaimsJson(unittest.TestCase):
+    def test_json_and_markdown_list_the_same_rows_in_order(self):
+        for fixture in ("sample-numeric.md", "sample-notes.md"):
+            with self.subTest(fixture=fixture), tempfile.TemporaryDirectory() as tmp:
+                document = os.path.join(FIXTURES, fixture)
+                target = os.path.join(tmp, "claims.json")
+                proc = run("claims", document, "--json", target)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stdout, run("claims", document).stdout)
+                with open(target, encoding="utf-8") as fh:
+                    rows = json.load(fh)
+                sections = proc.stdout.split("\n## ")[1:]
+                self.assertEqual(len(rows), len(sections))
+                self.assertGreater(len(rows), 0)
+                for index, (row, section) in enumerate(zip(rows, sections, strict=True), 1):
+                    self.assertEqual(set(row), {"label", "form", "source_title", "locator",
+                                                "context", "verdict"})
+                    self.assertEqual(section.splitlines()[0],
+                                     f"{index}. {row['label']} — {row['form']}")
+                    source = row["source_title"] or "_no matching reference-list entry_"
+                    self.assertIn(f"- **Source**: {source}\n", section)
+                    if row["source_title"] is None:
+                        self.assertIsNone(row["locator"])
+                        self.assertNotIn("- **Locate at**:", section)
+                    else:
+                        locator = row["locator"] or "_no locator in the reference entry_"
+                        self.assertIn(f"- **Locate at**: {locator}\n", section)
+                    self.assertIn(f"  > …{row['context']}…\n", section)
+                    self.assertEqual(row["verdict"], "")
+                if fixture == "sample-numeric.md":
+                    # This fixture has 17 raw markers but only 13 distinct worklist rows.
+                    self.assertEqual(len(rows), 13)
+                    self.assertTrue(any(row["source_title"] is None for row in rows))
+
+    def test_no_in_text_citations_produce_an_empty_json_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = os.path.join(tmp, "uncited.md")
+            target = os.path.join(tmp, "claims.json")
+            with open(doc, "w", encoding="utf-8") as fh:
+                fh.write("Uncited prose.\n\n## References\n\n")
+                for year in (2020, 2021, 2022):
+                    fh.write(f"Smith, J. ({year}) 'An example from {year}', Example Journal.\n\n")
+            proc = run("claims", doc, "--json", target)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn("\n## ", proc.stdout)
+            with open(target, encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh), [])
+
+
 class TestNumericDocument(unittest.TestCase):
     """End-to-end over the IEEE-shaped fixture, offline."""
 
