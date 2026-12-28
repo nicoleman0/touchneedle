@@ -371,9 +371,20 @@ class TestALegacyCodePageDoesNotCrashARun(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
+class TestMissingDocumentConverter(unittest.TestCase):
+    def test_epub_reports_missing_pandoc_instead_of_a_decode_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = os.path.join(tmp, "paper.epub")
+            with open(doc, "wb") as stream:
+                stream.write(b"PK\x03\x04\xff")
+            proc = run("check", doc, "--offline", env={**os.environ, "PATH": tmp})
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("needs pandoc to convert", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+
+
 @unittest.skipUnless(shutil.which("pandoc"), "pandoc is not installed")
-class TestAConvertedDocumentKeepsItsAccents(unittest.TestCase):
-    """Issue #31: a document converted by pandoc keeps its accents."""
+class TestPandocDocumentInputs(unittest.TestCase):
 
     SOURCE = """\
 # A short paper
@@ -389,6 +400,24 @@ Lévy, C. (2020) 'Une étude des systèmes', Revue des Systèmes, 8(1), pp. 30-4
 
 Sørensen, K. (2021) 'Målinger og resultater', Nordic Journal of Measurement, 4(2), pp. 5-19.
 """
+
+    def test_html_and_epub_retain_the_references_and_citations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for fmt in ("html", "epub"):
+                with self.subTest(fmt=fmt):
+                    doc = os.path.join(tmp, "paper." + fmt)
+                    subprocess.run(["pandoc", "-f", "markdown", "-t", fmt, "-o", doc],
+                                   input=self.SOURCE.encode("utf-8"), check=True,
+                                   capture_output=True)
+                    output = os.path.join(tmp, fmt + ".json")
+                    proc = run("check", doc, "--offline", "--json", output,
+                               "--cache", os.path.join(tmp, "cache"))
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    with open(output, encoding="utf-8") as fh:
+                        result = json.load(fh)
+                    self.assertEqual(len(result["references"]), 3)
+                    self.assertEqual(len(result["citations"]), 3)
+                    self.assertIn("Müller", result["references"][0]["raw"])
 
     def test_a_docx_is_read_as_utf8_under_an_ascii_locale(self):
         with tempfile.TemporaryDirectory() as tmp:
