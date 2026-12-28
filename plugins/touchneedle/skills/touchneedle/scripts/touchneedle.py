@@ -2,7 +2,7 @@
 """Verify that the citations in a document are real, correctly described, and
 consistently used.
 
-Reads a prose reference list out of a Markdown or .docx document -- author-date
+Reads a prose reference list out of Markdown or a converted document -- author-date
 (Harvard, APA, Chicago author-date), numeric (IEEE, Vancouver/AMA), MLA, or
 footnote styles (Chicago notes, MHRA) -- routes each entry to whichever
 authority can actually confirm it -- arXiv, Crossref, OpenAlex, the IETF
@@ -67,8 +67,8 @@ PROBLEM_STATUSES = {"MISMATCH", "NOT_FOUND", "LINK_DEAD", "STALE"}
 # --------------------------------------------------------------------------
 
 def load_text(path: str) -> str:
-    """Return document text as Markdown, converting .docx through pandoc."""
-    if path.lower().endswith((".docx", ".odt", ".rtf")):
+    """Return document text as Markdown, converting non-Markdown formats through pandoc."""
+    if path.lower().endswith((".docx", ".odt", ".rtf", ".html", ".epub")):
         if not shutil.which("pandoc"):
             sys.exit(f"error: {path} needs pandoc to convert, and pandoc is not on PATH")
         out = subprocess.run(
@@ -1692,7 +1692,7 @@ def main() -> int:
 
     for name in ("check", "claims"):
         p = sub.add_parser(name)
-        p.add_argument("doc", help="Markdown or .docx document")
+        p.add_argument("doc", help="Markdown, .docx, .odt, .rtf, .html or .epub document")
         p.add_argument("--out", help="write the report here instead of stdout")
         p.add_argument("--style", default="auto", choices=["auto", *STYLES],
                        help="citation style of the document; the default, auto, "

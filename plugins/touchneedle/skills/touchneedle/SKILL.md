@@ -1,12 +1,12 @@
 ---
 name: touchneedle
 version: 0.3.0
-description: Verify that every citation and reference in a document is real, accurately described, and consistently used. Checks reference entries against arXiv, Crossref, OpenAlex, the IETF datatracker and the live web; cross-checks in-text citations against the reference list in both directions; and drives a claim-support pass that reads each source to confirm it actually backs the sentence citing it. Handles author-date (Harvard, APA, Chicago), numeric (IEEE, Vancouver), MLA, and footnote (Chicago notes, MHRA) citation styles in Markdown or .docx. Use when asked to check citations, verify references or a bibliography, find hallucinated or fabricated citations, check for dead links in a reference list, or confirm sources say what a draft claims they say.
+description: Verify that every citation and reference in a document is real, accurately described, and consistently used. Checks reference entries against arXiv, Crossref, OpenAlex, the IETF datatracker and the live web; cross-checks in-text citations against the reference list in both directions; and drives a claim-support pass that reads each source to confirm it actually backs the sentence citing it. Handles author-date (Harvard, APA, Chicago), numeric (IEEE, Vancouver), MLA, and footnote (Chicago notes, MHRA) citation styles in Markdown, Word, OpenDocument, RTF, HTML, or EPUB. Use when asked to check citations, verify references or a bibliography, find hallucinated or fabricated citations, check for dead links in a reference list, or confirm sources say what a draft claims they say.
 ---
 
 # touchneedle
 
-Verifies a prose reference list in Markdown or `.docx`, in any of the four
+Verifies a prose reference list in a document, in any of the four
 style families a real document uses: author-date (Harvard, APA, Chicago
 author-date), numeric (IEEE, Vancouver/AMA), MLA, and footnote styles (Chicago
 notes, MHRA). The style is auto-detected; `--style` forces it when detection
@@ -27,8 +27,8 @@ it does not make.
 python3 scripts/touchneedle.py check <document> --out citation-report.md --json citation-data.json
 ```
 
-`<document>` may be `.md` or `.docx` (`.docx` is converted with pandoc, which
-must be on PATH). Options:
+`<document>` may be Markdown or a `.docx`, `.odt`, `.rtf`, `.html`, or `.epub` file.
+Only these non-Markdown formats require pandoc on PATH. Options:
 
 - `--offline` — parse and cross-check only, no network. Use to smoke-test parsing.
 - `--style {auto,author-date,numeric,mla,notes}` — the citation style, default
