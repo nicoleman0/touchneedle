@@ -25,6 +25,20 @@ class TestFindCitations(unittest.TestCase):
         self.assertIn(("IETF", "2025a", "parenthetical"),
                       self.names("The draft (IETF, 2025a) says so."))
 
+    def test_undated_citations_keep_locators_and_neighbouring_year_suffixes(self):
+        cites = cc.find_citations(
+            "The list (OWASP, n.d., p. 3; IETF, 2025b) agrees with Jones (N.D., pp. 4-6).")
+        self.assertEqual([(c.name, c.year, c.suffix, c.form, c.page) for c in cites], [
+            ("OWASP", "n.d.", "", "parenthetical", "p. 3"),
+            ("IETF", "2025", "b", "parenthetical", ""),
+            ("Jones", "n.d.", "", "narrative", "pp. 4-6"),
+        ])
+
+    def test_undated_marker_does_not_admit_prose_or_a_year_suffix(self):
+        for noise in ("(Table 3, n.d.)", "(spring, n.d.)", "(Smith, n.d.a)", "(Smith, nXdX)"):
+            with self.subTest(noise=noise):
+                self.assertEqual(self.names(noise), [])
+
     def test_et_al_is_part_of_the_name(self):
         found = self.names("Reported by Greshake et al. (2023) in detail.")
         self.assertEqual(found, [("Greshake et al.", "2023", "narrative")])
@@ -111,6 +125,39 @@ class TestMatchCitations(unittest.TestCase):
     def test_citation_with_no_entry_is_left_unmatched(self):
         self.assertEqual(self.match("An orphan (Nonexistent, 2019).")[0].key, "")
 
+    def test_undated_and_dated_works_by_the_same_author_are_distinct(self):
+        self.refs.append(cc.parse_entry("Smith, J. (n.d.) 'An undated guide'."))
+        cites = self.match("See (Smith, n.d.) and (Smith, 2020).")
+        self.assertEqual([c.key for c in cites], ["smith|n.d.", "smith|2020"])
+
+    def test_undated_organisation_name_is_tried_before_splitting_authors(self):
+        self.refs.append(cc.parse_entry("Food and Drug Administration (n.d.) 'A fact sheet'."))
+        cites = self.match("See (Food and Drug Administration, n.d.).")
+        self.assertEqual([c.key for c in cites], ["food and drug administration|n.d."])
+
+    def test_undated_citation_with_only_a_dated_entry_stays_unmatched(self):
+        cites = self.match("See (Smith, n.d.).")
+        self.assertEqual([c.key for c in cites], [""])
+        self.assertFalse(self.refs[0].cited_by)
+        self.assertIn("Smith (n.d.)", cc.build_report(self.refs, cites, "doc.md", offline=True))
+
+    def test_two_undated_works_are_ambiguous_without_a_suffix_warning(self):
+        refs = [cc.parse_entry("OWASP (n.d.) 'First guide'."),
+                cc.parse_entry("OWASP (n.d.) 'Second guide'.")]
+        cites = cc.match_citations(refs, cc.find_citations("See (OWASP, n.d.)."))
+        self.assertEqual([c.key for c in cites], [""])
+        self.assertTrue(all(not r.cited_by for r in refs))
+        self.assertEqual(cc.ambiguous_suffixes(refs, cites), [])
+        report = cc.build_report(refs, cites, "doc.md", offline=True)
+        cross_refs = report.split("## Cross-reference consistency")[1]
+        missing, ambiguous = cross_refs.split("### Ambiguous undated citations")
+        self.assertNotIn("OWASP", missing)
+        self.assertIn("First guide", ambiguous)
+        self.assertIn("Second guide", ambiguous)
+        claims = cc.build_claims(refs, cites, "doc.md")
+        self.assertIn("multiple undated works", claims)
+        self.assertNotIn("guide", claims)
+
     def test_matching_records_which_entries_were_cited(self):
         self.match("As shown (Smith, 2020).")
         cited = {r.key: bool(r.cited_by) for r in self.refs}
@@ -192,6 +239,14 @@ class TestCitationContext(unittest.TestCase):
 
 
 class TestMatchNumericCitations(unittest.TestCase):
+    def test_numbers_distinguish_undated_works_in_the_claims_worklist(self):
+        refs = [cc.parse_entry("[1] OWASP (n.d.) 'First guide'."),
+                cc.parse_entry("[2] OWASP (n.d.) 'Second guide'.")]
+        cites = cc.match_citations(refs, cc.find_numeric_citations("Both apply [1, 2]."))
+        claims = cc.build_claims(refs, cites, "doc.md")
+        self.assertEqual(claims.count("First guide"), 1)
+        self.assertEqual(claims.count("Second guide"), 1)
+
     def setUp(self):
         self.refs = [
             cc.parse_entry('[1] S. Bradner, "Key Words for Use in RFCs," RFC 2119, 1997.'),
@@ -242,10 +297,18 @@ class TestFixtureEndToEnd(unittest.TestCase):
         cls.refs, cls.cites, cls.style = cc.collect(os.path.join(FIXTURES, "sample.md"))
 
     def test_every_entry_is_parsed(self):
-        self.assertEqual(len(self.refs), 8)
+        self.assertEqual(len(self.refs), 9)
 
     def test_every_real_citation_is_found_and_the_noise_is_not(self):
-        self.assertEqual(len(self.cites), 8)
+        self.assertEqual(len(self.cites), 9)
+
+    def test_undated_web_source_matches_in_both_directions(self):
+        ref = next(r for r in self.refs if r.name == "OWASP")
+        self.assertEqual((ref.year, ref.suffix, ref.accessed), ("n.d.", "", "1 May 2025"))
+        self.assertEqual((ref.kind, ref.title), ("web", "OWASP Top Ten"))
+        self.assertEqual(ref.key, "owasp|n.d.")
+        self.assertEqual([c.key for c in self.cites if c.name == "OWASP"], [ref.key])
+        self.assertEqual(ref.cited_by, ["parenthetical"])
 
     def test_entry_kinds_route_to_the_right_authority(self):
         kinds = {r.key: r.kind for r in self.refs}

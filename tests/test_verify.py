@@ -93,6 +93,13 @@ class TestCheckMetadata(unittest.TestCase):
                           ["Jane Smith"], "2021", "Crossref")
         self.assertEqual(r.status, "VERIFIED")
 
+    def test_undated_work_can_be_checked_against_a_dated_record(self):
+        r = cc.parse_entry("Smith, J. (n.d.) 'An undated guide', Journal of Things.")
+        self.assertEqual(r.year, "n.d.")
+        cc.check_metadata(r, "An undated guide", ["Jane Smith"], "2020", "Crossref")
+        self.assertEqual(r.status, "VERIFIED")
+        self.assertIn("2020", r.evidence[0])
+
     def test_year_off_by_more_than_one_is_a_mismatch(self):
         r = ref()
         cc.check_metadata(r, "A study of prompt injection in language models",

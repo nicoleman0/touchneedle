@@ -17,6 +17,7 @@ The requirement-level vocabulary (Bradner, 1997) predates all of this.
 The authorization draft is tracked in (IETF, 2025a), while its threat model
 appears in (IETF, 2025b). Anthropic (2024) documents the protocol itself.
 A separate survey (Hou et al., 2025) covers the wider ecosystem.
+The Top Ten lists common web application risks (OWASP, n.d.).
 See (Table 3, 2024) for the breakdown, and the figure (Accessed: 1 May 2026).
 An orphan citation appears here (Nonexistent, 2019).
 
@@ -35,5 +36,7 @@ Hou, X., Zhao, Y. and Wang, S. (2025) 'Model Context Protocol (MCP): Landscape, 
 IETF (2025a) 'The OAuth 2.1 Authorization Framework', Internet-Draft draft-ietf-oauth-v2-1-13. Available at: https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/.
 
 IETF (2025b) 'OAuth 2.0 Security Best Current Practice', Internet-Draft draft-ietf-oauth-security-topics-29.
+
+OWASP (n.d.) 'OWASP Top Ten'. Available at: https://owasp.org/Top10/ (Accessed: 1 May 2025).
 
 Uncited, A. (2021) 'A paper that nobody in this document cites', Journal of Irreproducible Results. doi:10.1000/uncited.

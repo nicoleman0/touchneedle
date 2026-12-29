@@ -174,6 +174,19 @@ class TestSplitEntries(unittest.TestCase):
         )
         self.assertEqual(len(cc.split_entries(block)), 2)
 
+    def test_single_spaced_undated_entries_keep_their_titles(self):
+        block = (
+            "\nSmith, John. n.d. \"A Chicago title.\" Journal of Things.\n"
+            "Jones, K. (N.D.). An APA title. Journal of Things.\n"
+            "Patel, R. (2022) 'A dated paper', Journal of Things.\n"
+        )
+        refs = [cc.parse_entry(e) for e in cc.split_entries(block)]
+        self.assertEqual([(r.key, r.style, r.title) for r in refs], [
+            ("smith|n.d.", "chicago-ad", "A Chicago title"),
+            ("jones|n.d.", "author-date", "An APA title"),
+            ("patel|2022", "author-date", "A dated paper"),
+        ])
+
     def test_single_spaced_bare_year_list_falls_back_to_one_entry_per_line(self):
         block = (
             "\nSmith, John. 2020. \"A paper about things.\" Journal of Things.\n"
@@ -204,6 +217,17 @@ class TestSplitEntries(unittest.TestCase):
 
 
 class TestParseEntry(unittest.TestCase):
+    def test_chicago_date_wins_over_a_date_in_the_title(self):
+        for date, year, title in [("2020.", "2020", "Interpreting the (n.d.) marker"),
+                                  ("n.d.", "n.d.", "Public opinion in London (2024)")]:
+            with self.subTest(date=date):
+                ref = cc.parse_entry(f'Smith, John. {date} "{title}." Journal.')
+                self.assertEqual((ref.style, ref.year, ref.title), ("chicago-ad", year, title))
+
+    def test_initials_are_not_a_chicago_date(self):
+        ref = cc.parse_entry('Smith, J.N.D. "A paper about things." Journal, 2020.')
+        self.assertEqual((ref.style, ref.year), ("mla", "2020"))
+
     def test_person_author_year_and_quoted_title(self):
         ref = cc.parse_entry(
             "Smith, J. and Jones, K. (2020) 'A paper about things', "
