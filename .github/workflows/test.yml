@@ -63,7 +63,7 @@ jobs:
             --offline --out "$RUNNER_TEMP/report.md" --json "$RUNNER_TEMP/data.json"
           python scripts/touchneedle.py claims tests/fixtures/sample.md \
             --out "$RUNNER_TEMP/claims.md"
-          python -c "import os, pathlib; assert '8 reference entries' in pathlib.Path(os.environ['RUNNER_TEMP'], 'report.md').read_text(encoding='utf-8')"
+          python -c "import os, pathlib; assert '9 reference entries' in pathlib.Path(os.environ['RUNNER_TEMP'], 'report.md').read_text(encoding='utf-8')"
 
   # Dev-only tooling, installed here and nowhere else -- the package itself
   # still has zero runtime dependencies, and the `test` job above deliberately

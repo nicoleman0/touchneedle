@@ -84,7 +84,7 @@ class TestCheckCommand(unittest.TestCase):
 
     def test_the_report_names_the_document_and_the_totals(self):
         self.assertIn("# Citation check — sample.md", self.report)
-        self.assertIn("8 reference entries, 8 in-text citation instances.", self.report)
+        self.assertIn("9 reference entries, 9 in-text citation instances.", self.report)
 
     def test_offline_runs_say_so_prominently(self):
         # Nobody should mistake an offline run for a verified bibliography.
@@ -104,13 +104,13 @@ class TestCheckCommand(unittest.TestCase):
         self.assertIn("supports the claim it is attached to", self.report)
 
     def test_progress_goes_to_stderr_so_stdout_stays_pipeable(self):
-        self.assertIn("[1/8]", self.proc.stderr)
+        self.assertIn("[1/9]", self.proc.stderr)
 
     def test_json_output_is_machine_readable(self):
         with open(self.data, encoding="utf-8") as fh:
             data = json.load(fh)
-        self.assertEqual(len(data["references"]), 8)
-        self.assertEqual(len(data["citations"]), 8)
+        self.assertEqual(len(data["references"]), 9)
+        self.assertEqual(len(data["citations"]), 9)
         self.assertEqual(data["style"], "author-date")
         self.assertTrue(all("status" in r for r in data["references"]))
 
@@ -265,7 +265,7 @@ class TestClaimsCommand(unittest.TestCase):
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr)
 
     def test_one_row_per_in_text_citation(self):
-        self.assertEqual(self.worklist.count("- **Verdict**:"), 8)
+        self.assertEqual(self.worklist.count("- **Verdict**:"), 9)
 
     def test_each_row_carries_the_sentence_making_the_claim(self):
         self.assertIn("Prompt injection was first characterised", self.worklist)

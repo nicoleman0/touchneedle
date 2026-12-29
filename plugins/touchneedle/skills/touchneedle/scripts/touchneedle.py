@@ -149,14 +149,25 @@ SKIP_ENTRY = re.compile(r"^(\\markboth|\[\^|:::|<!--|!\[|\||\s*$)")
 # a list number.
 NUM_MARKER = re.compile(r"^\[?(\d{1,3})[\].)]\s+")
 
-# An entry needs a year -- parenthesised (author-date) or standing on its own
+# An entry needs a date -- parenthesised (author-date) or standing on its own
 # between periods (Chicago author-date) -- unless it is numbered, in which
 # case the number alone makes it an entry, or the list is a Works Cited /
 # Bibliography and the entry carries a quoted title, in which case an
 # undated web source is legitimate. The leading period in the Chicago branch
 # is what keeps prose out: 'fieldwork ran across 2020' has no period before
 # the year, but 'Smith, John. 2020. "Title."' always does.
-ANY_YEAR = re.compile(r"\((?:19|20)\d\d[a-z]?\)|\.\s*(?:19|20)\d\d[a-z]?(?=$|[.\s])")
+# The explicit marker 'n.d.' can stand in for a year in the list and the
+# text. Only a numeric year can carry a suffix. A preceding dot without
+# a space makes N.D. part of a run of initials such as J.N.D.
+DATE_TOKEN = r"(?:(?:19|20)\d\d[a-z]?|(?<!\.)(?i:n\.d\.)(?!\w))"
+YEAR = re.compile(r"\((" + DATE_TOKEN + r")\)")
+CHICAGO_YEAR = re.compile(r"\.\s*(" + DATE_TOKEN + r")")
+ANY_YEAR = re.compile(YEAR.pattern + "|" + CHICAGO_YEAR.pattern + r"(?=$|[.\s])")
+
+
+def split_year(token: str) -> tuple[str, str]:
+    """Both 'n.d.' and a numeric year occupy four characters before any suffix."""
+    return token[:4].lower(), token[4:]
 
 
 def split_entries(block: str, allow_yearless: bool = False) -> list[str]:
@@ -268,13 +279,6 @@ class Reference:
     cited_by: list[str] = dataclasses.field(default_factory=list)
 
 
-YEAR = re.compile(r"\((19|20)(\d\d)([a-z]?)\)")
-# Chicago author-date puts the year on its own, unparenthesised, between the
-# author segment and the title: 'Smith, John. 2020. "Title." Journal.' The
-# leading period is required -- it is what separates an entry from prose that
-# merely mentions a year -- and the trailing one is consumed so the title does
-# not begin with the year's period.
-CHICAGO_YEAR = re.compile(r"\.\s*((?:19|20)\d\d)([a-z]?)[.\s]?")
 # A quoted title may contain an apostrophe ("what you've signed up for"), so the
 # closing quote is only the one followed by punctuation or the end of the entry
 # -- or preceded by it, because Chicago and IEEE put the comma and period
@@ -373,13 +377,14 @@ def set_title(ref: Reference, tail: str) -> bool:
 def parse_author_date(ref: Reference, rest: str) -> bool:
     """'Smith, J. (2020) 'Title', Journal.' -- the year in parentheses."""
     ym = YEAR.search(rest)
-    if not ym:
+    # A parenthesised date inside a Chicago title belongs to the title.
+    if not ym or CHICAGO_YEAR.search(rest, 0, ym.start()):
         return False
     ref.style = "author-date"
-    ref.year, ref.suffix = ym.group(1) + ym.group(2), ym.group(3)
+    ref.year, ref.suffix = split_year(ym.group(1))
     authors = rest[: ym.start()].strip().rstrip(",")
     ref.name, ref.is_org = first_author(authors)
-    set_title(ref, rest[ym.end():].strip())
+    set_title(ref, rest[ym.end():].removeprefix(".").strip())
     return True
 
 
@@ -437,10 +442,10 @@ def parse_chicago(ref: Reference, rest: str) -> bool:
     if not bm:
         return False
     ref.style = "chicago-ad"
-    ref.year, ref.suffix = bm.group(1), bm.group(2)
+    ref.year, ref.suffix = split_year(bm.group(1))
     authors = rest[: bm.start()].strip().rstrip(".,")
     ref.name, ref.is_org = first_author(authors)
-    set_title(ref, rest[bm.end():].strip())
+    set_title(ref, rest[bm.end():].removeprefix(".").strip())
     return True
 
 
@@ -519,13 +524,13 @@ def parse_entry(raw: str) -> Reference:
 # '(Smith 2020, 25)'. Anything else trailing the year disqualifies the match.
 LOCATOR = r"(?:\s*[,;:]\s*((?:pp?\.\s*)?[\d\u2013,\- ]+))?"
 
-PAREN = re.compile(r"\(([^()]{3,120}?(?:19|20)\d\d[a-z]?[^()]{0,40}?)\)")
+PAREN = re.compile(r"\(([^()]{3,120}?" + DATE_TOKEN + r"[^()]{0,40}?)\)")
 NARRATIVE = re.compile(
     r"\b([A-Z\u00c0-\u00dd][\w\u00c0-\u017e'\u2019\-]*"
     r"(?:\s+(?:and|&)\s+[A-Z\u00c0-\u00dd][\w\u00c0-\u017e'\u2019\-]*"
     r"|\s+et\s+al\.?"
     r"|\s+[A-Z\u00c0-\u00dd][\w\u00c0-\u017e'\u2019\-]*){0,3})"
-    r"\s+\(((?:19|20)\d\d)([a-z]?)" + LOCATOR + r"\)")
+    r"\s+\((" + DATE_TOKEN + r")" + LOCATOR + r"\)")
 NOT_A_CITATION = re.compile(
     r"^(accessed|figure|table|chapter|section|appendix|see|eq|equation|n\.?d\.?)\b", re.I)
 
@@ -552,23 +557,23 @@ def find_citations(body: str) -> list[Citation]:
         for part in re.split(r";", inner):
             part = part.strip()
             cm = re.match(
-                r"^(.{2,80}?)[,\s]+((?:19|20)\d\d)([a-z]?)" + LOCATOR + r"$",
+                r"^(.{2,80}?)[,\s]+(" + DATE_TOKEN + r")" + LOCATOR + r"$",
                 part.replace("et al.", "et al"))
             if not cm:
                 continue
             name = cm.group(1).strip(" ,")
             if NOT_A_CITATION.match(name) or not re.match(r"^[A-Z\u00c0-\u00dd]", name):
                 continue
-            out.append(Citation(name, cm.group(2), cm.group(3), "parenthetical",
+            out.append(Citation(name, *split_year(cm.group(2)), "parenthetical",
                                 context(body, m.start()),
-                                page=(cm.group(4) or "").strip()))
+                                page=(cm.group(3) or "").strip()))
     for m in NARRATIVE.finditer(body):
         name = m.group(1).strip()
         if NOT_A_CITATION.match(name):
             continue
-        out.append(Citation(name, m.group(2), m.group(3), "narrative",
+        out.append(Citation(name, *split_year(m.group(2)), "narrative",
                             context(body, m.start()),
-                            page=(m.group(4) or "").strip()))
+                            page=(m.group(3) or "").strip()))
     return out
 
 
@@ -845,6 +850,25 @@ def citation_key(name: str, year: str, suffix: str) -> str:
     return f"{n}|{year}{suffix}"
 
 
+def undated_matches(refs: list[Reference], cites: list[Citation]
+                    ) -> dict[tuple[str, str], list[Reference]]:
+    """Keep all candidates for each undated citation, including ties."""
+    by_key: dict[str, list[Reference]] = {}
+    for r in refs:
+        if r.year == "n.d.":
+            by_key.setdefault(r.key, []).append(r)
+    matches = {}
+    for c in cites:
+        if c.year == "n.d.":
+            # Try the full organisation name before treating 'and' or '&'
+            # as the separator between two authors.
+            key = f"{normalise(c.name)}|{c.year}"
+            if key not in by_key:
+                key = citation_key(c.name, c.year, "")
+            matches[c.name, c.year] = by_key.get(key, [])
+    return matches
+
+
 def match_citations(refs: list[Reference], cites: list[Citation],
                     note_map: dict[int, str] | None = None) -> list[Citation]:
     """Attach each in-text citation to a reference where one can be found.
@@ -855,6 +879,7 @@ def match_citations(refs: list[Reference], cites: list[Citation],
     that.
     """
     by_key = {r.key: r for r in refs}
+    undated = undated_matches(refs, cites)
     by_number = {r.number: r for r in refs if r.number}
     by_surname: dict[str, list[Reference]] = {}
     for r in refs:
@@ -876,11 +901,12 @@ def match_citations(refs: list[Reference], cites: list[Citation],
                 c.key = hit.key
                 hit.cited_by.append(c.form)
             continue
-        if c.form == "mla":
-            # Author-page: no year to key on, so the surname must be unique
-            # in the list. Two Smiths leave the citation unresolved rather
-            # than guessed.
-            candidates = by_surname.get(citation_key(c.name, "", "").split("|")[0], [])
+        if c.form == "mla" or c.year == "n.d.":
+            # Without a year to distinguish works, require a unique match.
+            if c.form == "mla":
+                candidates = by_surname.get(citation_key(c.name, "", "").split("|")[0], [])
+            else:
+                candidates = undated[c.name, c.year]
             if len(candidates) == 1:
                 c.key = candidates[0].key
                 candidates[0].cited_by.append(c.form)
@@ -1089,7 +1115,8 @@ def check_metadata(ref: Reference, found_title: str, found_authors: list[str],
         problems.append(f"first author '{ref.name}' not among {source} authors "
                         f"({', '.join(found_authors[:4])})")
     dated_oddly = False
-    if found_year and ref.year and abs(int(found_year) - int(ref.year)) > 1:
+    if (found_year and found_year.isdecimal() and ref.year.isdecimal()
+            and abs(int(found_year) - int(ref.year)) > 1):
         if authoritative:
             problems.append(f"year {ref.year} vs {found_year} in {source}")
         else:
@@ -1474,8 +1501,10 @@ def build_report(refs: list[Reference], cites: list[Citation], doc: str,
     for r in refs:
         counts[r.status] = counts.get(r.status, 0) + 1
 
-    uncited = [r for r in refs if not r.cited_by]
-    unresolved = [c for c in cites if not c.key]
+    undated = {k: group for k, group in undated_matches(refs, cites).items() if len(group) > 1}
+    tied_keys = {r.key for group in undated.values() for r in group}
+    uncited = [r for r in refs if not r.cited_by and r.key not in tied_keys]
+    unresolved = [c for c in cites if not c.key and (c.name, c.year) not in undated]
     ambiguous = ambiguous_suffixes(refs, cites)
 
     L = [f"# Citation check \u2014 {os.path.basename(doc)}", "",
@@ -1560,6 +1589,12 @@ def build_report(refs: list[Reference], cites: list[Citation], doc: str,
         rows.append(f"- `{cite_label(c)}` \u2014 \u2026{c.context[:150]}\u2026")
     L += rows or ["_None._"]
 
+    if undated:
+        L += ["", "### Ambiguous undated citations", "",
+              "The author and date marker match more than one entry. "
+              "Check which work each citation refers to.", ""]
+        L += [f"- {ref_label(r)} \u2014 {r.title[:90]}" for r in refs if r.key in tied_keys]
+
     L += ["", "### Ambiguous year suffixes", ""]
     L += ambiguous or ["_None._"]
 
@@ -1579,7 +1614,7 @@ def ambiguous_suffixes(refs: list[Reference], cites: list[Citation]) -> list[str
     """
     groups: dict[str, list[Reference]] = {}
     for r in refs:
-        if r.style not in ("author-date", "chicago-ad", "mla"):
+        if r.year == "n.d." or r.style not in ("author-date", "chicago-ad", "mla"):
             continue
         groups.setdefault(f"{normalise(r.name)}|{r.year}", []).append(r)
     out = []
@@ -1601,6 +1636,8 @@ def ambiguous_suffixes(refs: list[Reference], cites: list[Citation]) -> list[str
 
 def build_claims(refs: list[Reference], cites: list[Citation], doc: str) -> str:
     by_key = {r.key: r for r in refs}
+    by_number = {r.number: r for r in refs if r.number}
+    undated = undated_matches(refs, cites)
     L = [f"# Claim-support worklist \u2014 {os.path.basename(doc)}", "",
           "One row per in-text citation. For each, read the source and decide whether it "
           "supports the sentence: **SUPPORTED / PARTIAL / UNSUPPORTED / INACCESSIBLE**. "
@@ -1612,20 +1649,24 @@ def build_claims(refs: list[Reference], cites: list[Citation], doc: str) -> str:
     rows: list[Citation] = []
     for c in cites:
         if c.form in ("numeric", "note"):
-            marker = (c.key or f"#{c.number}", c.context)
+            # Two numbered works can share the same author and 'n.d.' key.
+            source = c.key if c.form == "note" and c.key else f"#{c.number}"
+            marker = (source, c.context)
             if marker in seen:
                 continue
             seen.add(marker)
         rows.append(c)
     ordered = sorted(rows, key=lambda c: (c.key or "zzz", c.year))
     for n, c in enumerate(ordered, 1):
-        r = by_key.get(c.key)
+        r = by_number.get(c.number) if c.form == "numeric" else by_key.get(c.key)
         L += [f"## {n}. {cite_label(c)} \u2014 {c.form}", ""]
         if r:
             src = r.url or (f"arXiv:{r.arxiv}" if r.arxiv else "") or (
                 f"doi:{r.doi}" if r.doi else "") or (f"RFC {r.rfc}" if r.rfc else "")
             L += [f"- **Source**: {r.title or r.raw[:100]}",
                   f"- **Locate at**: {src or '_no locator in the reference entry_'}"]
+        elif len(undated.get((c.name, c.year), [])) > 1:
+            L.append("- **Source**: _multiple undated works by this author_")
         else:
             L.append("- **Source**: _no matching reference-list entry_")
         L += ["- **Claim in the text**:", f"  > \u2026{c.context}\u2026", "",
