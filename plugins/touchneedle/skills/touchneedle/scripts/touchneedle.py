@@ -1702,6 +1702,8 @@ def main() -> int:
     chk.add_argument("--json", dest="json_out", help="also write machine-readable results")
     chk.add_argument("--offline", action="store_true",
                      help="parse and cross-check only; make no network calls")
+    chk.add_argument("--quiet", action="store_true",
+                     help="suppress per-reference progress on stderr")
     chk.add_argument("--mailto", default=os.environ.get("CITATION_CHECK_MAILTO"),
                      help="contact address sent to Crossref/OpenAlex for their polite "
                           "rate-limit pool (optional; also read from CITATION_CHECK_MAILTO)")
@@ -1716,17 +1718,19 @@ def main() -> int:
     else:
         f = Fetcher(args.cache, timeout=args.timeout, offline=args.offline,
                     mailto=args.mailto)
-        for i, r in enumerate(refs, 1):
-            print(f"[{i}/{len(refs)}] {ref_label(r)} …",
-                  file=sys.stderr, flush=True)
+        if not args.quiet:
+            for i, r in enumerate(refs, 1):
+                print(f"[{i}/{len(refs)}] {ref_label(r)} …",
+                      file=sys.stderr, flush=True)
         if refs:
             workers = min(8, len(refs))
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
                 futures = [pool.submit(verify, r, f) for r in refs]
                 for i, (r, future) in enumerate(zip(refs, futures, strict=True), 1):
                     future.result()
-                    print(f"    [{i}/{len(refs)}] {r.status}",
-                          file=sys.stderr, flush=True)
+                    if not args.quiet:
+                        print(f"    [{i}/{len(refs)}] {r.status}",
+                              file=sys.stderr, flush=True)
         out = build_report(refs, cites, args.doc, args.offline, style,
                            args.style != "auto", polite=bool(args.mailto))
         if args.json_out:

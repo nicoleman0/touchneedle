@@ -170,6 +170,7 @@ Both subcommands take the document, and:
 |---|---|
 | `--json FILE` | Also write the results machine-readably, for a CI step or a dashboard |
 | `--offline` | Parse and cross-check only, contacting nothing. Useful for smoke-testing the parse |
+| `--quiet` | Hide per-reference progress on stderr. Errors and the `--out` confirmation still appear |
 | `--cache DIR` | HTTP cache, 7-day TTL, so re-runs are nearly free |
 | `--timeout N` | Per-request timeout, 25 seconds by default |
 | `--mailto ADDRESS` | Contact address for Crossref and OpenAlex's polite rate-limit pool |

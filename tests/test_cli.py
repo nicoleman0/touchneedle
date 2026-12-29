@@ -106,6 +106,29 @@ class TestCheckCommand(unittest.TestCase):
     def test_progress_goes_to_stderr_so_stdout_stays_pipeable(self):
         self.assertIn("[1/8]", self.proc.stderr)
 
+    def test_quiet_suppresses_only_progress(self):
+        def check(*flags):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            argv = ["touchneedle.py", "check", SAMPLE, "--offline",
+                    "--cache", os.path.join(self.tmp.name, "cache"), *flags]
+            with mock.patch.object(sys, "argv", argv), \
+                 mock.patch.object(cc.time, "strftime", return_value="2026-01-01 12:00"), \
+                 contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = cc.main()
+            return code, stdout.getvalue(), stderr.getvalue()
+
+        code, report, progress = check()
+        self.assertIn("[1/8]", progress)
+        self.assertIn("# Citation check", report)
+        self.assertEqual(check("--quiet"), (code, report, ""))
+
+    def test_quiet_still_announces_the_report_file(self):
+        path = os.path.join(self.tmp.name, "quiet.md")
+        proc = run("check", SAMPLE, "--offline", "--quiet", "--out", path,
+                   "--cache", os.path.join(self.tmp.name, "cache"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stderr.strip(), f"wrote {path}")
+
     def test_json_output_is_machine_readable(self):
         with open(self.data, encoding="utf-8") as fh:
             data = json.load(fh)
